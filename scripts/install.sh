@@ -28,7 +28,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # A new build number on every install. macOS saves app icons under the app's version, so with the same number a
-# changed icon keeps showing the old picture in the Dock and the Apps view. The version people see (1.0) stays.
+# changed icon keeps showing the old picture. (The Dock's own copy, used by the Apps view, is handled further down.)
+# The version people see (1.0) stays.
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 1.$(date +%y%m%d.%H%M%S)" "$APP/Contents/Info.plist"
 cp .build/release/OttoApp "$APP/Contents/MacOS/Otto"
 cp .build/release/otto "$APP/Contents/Helpers/otto"
@@ -61,6 +62,19 @@ cp -R "$APP" /Applications/Otto.app
 # The copy in build/ has done its job. Left there, Spotlight finds it and the Apps view shows a second Otto.
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/$APP" >/dev/null 2>&1 || true
 rm -rf "$APP"
+
+# The Apps view is drawn by the Dock, which keeps its own copy of every app's icon in a cache file that a new build
+# number doesn't reach. When Otto's icon has changed since the last install, delete that file and restart the Dock so
+# it draws the new icon. The Dock rebuilds the file; it flickers once and no windows move.
+ICON_SUM=$(cd Resources/Otto.icon && find . -type f -print0 | sort -z | xargs -0 shasum | shasum | cut -d' ' -f1)
+if [[ "$ICON_SUM" != "$(cat build/icon.sum 2>/dev/null)" ]]; then
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Otto.app
+  rm -f "$(getconf DARWIN_USER_CACHE_DIR)com.apple.dock.iconcache"
+  killall Dock 2>/dev/null || true
+  echo "$ICON_SUM" > build/icon.sum
+  echo "Otto's icon changed, so the Dock was restarted to show it."
+fi
+
 # The otto command goes in Homebrew's command folder when there is one, since that is already on the terminal's path.
 if [[ -d /opt/homebrew/bin && -w /opt/homebrew/bin ]]; then
   ln -sf /Applications/Otto.app/Contents/Helpers/otto /opt/homebrew/bin/otto

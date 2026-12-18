@@ -88,7 +88,9 @@ scripts/install.sh
 - `swift test` runs the core's tests against a pretend Mac. They move no windows and need no permissions.
 - `scripts/install.sh` builds Otto, signs it, puts it in `/Applications/Otto.app`, links the `otto` command and
   starts it. It replaces a copy that is already installed. The command is linked into `/opt/homebrew/bin` when
-  Homebrew is installed; otherwise the script prints the one line that links it wherever you like.
+  Homebrew is installed; otherwise the script prints the one line that links it wherever you like. When Otto's icon
+  has changed since the last install, it also restarts the Dock, which keeps its own copy of app icons, so the new
+  icon shows in the Apps view.
 
 ### Signing
 
