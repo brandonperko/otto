@@ -31,10 +31,15 @@ cp .build/release/otto "$APP/Contents/Helpers/otto"
 # The icon. Resources/Otto.icon is an Icon Composer document; actool turns it into the layered macOS icon
 # (Assets.car) and a flat Otto.icns. Info.plist already names both, so actool's partial plist isn't needed.
 # actool comes with Xcode, not with the command line tools alone; without it Otto gets the plain app icon.
+# The paths are absolute because actool hands the work to a helper that may still be running from another folder.
 if xcrun --find actool >/dev/null 2>&1; then
-  xcrun actool Resources/Otto.icon --compile "$APP/Contents/Resources" --app-icon Otto \
-    --platform macosx --target-device mac --minimum-deployment-target 27.3 \
-    --output-partial-info-plist build/icon-partial.plist >/dev/null
+  if ! ACTOOL_SAID=$(xcrun actool "$PWD/Resources/Otto.icon" --compile "$PWD/$APP/Contents/Resources" --app-icon Otto \
+      --platform macosx --target-device mac --minimum-deployment-target 27.3 \
+      --output-partial-info-plist "$PWD/build/icon-partial.plist" 2>&1); then
+    echo "$ACTOOL_SAID"
+    echo "actool couldn't compile the icon, so nothing was installed."
+    exit 1
+  fi
 else
   echo "actool isn't installed (it comes with Xcode), so Otto gets the plain app icon."
 fi
