@@ -9,6 +9,8 @@
 #   3. With no certificate, Otto is signed ad hoc. It runs, but macOS takes every rebuild for a new app,
 #      so Otto's permissions have to be turned on again after each install.
 set -euo pipefail
+# Any step that fails stops the script. Say so, so a stopped install can't pass for a finished one.
+trap 'echo "install.sh stopped at line $LINENO before finishing." >&2' ZERR
 cd "${0:A:h}/.."
 
 IDENTITY="${OTTO_SIGN_IDENTITY:-}"
