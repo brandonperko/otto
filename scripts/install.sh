@@ -1,0 +1,59 @@
+#!/bin/zsh
+# Builds Otto, signs it, installs it in Applications, links the otto command and starts it.
+#
+# Which certificate signs Otto matters, because macOS ties Otto's permissions to the signature:
+#   1. If OTTO_SIGN_IDENTITY is set, that certificate is used:
+#        OTTO_SIGN_IDENTITY="Apple Development: Your Name (ABCDE12345)" scripts/install.sh
+#   2. Otherwise the first "Apple Development" certificate in your keychain is used. The identifier and the
+#      certificate stay the same from build to build, so macOS keeps Otto's permissions across reinstalls.
+#   3. With no certificate, Otto is signed ad hoc. It runs, but macOS takes every rebuild for a new app,
+#      so Otto's permissions have to be turned on again after each install.
+set -euo pipefail
+cd "${0:A:h}/.."
+
+IDENTITY="${OTTO_SIGN_IDENTITY:-}"
+if [[ -z "$IDENTITY" && "$(security find-identity -v -p codesigning 2>/dev/null || true)" =~ '"(Apple Development: [^"]+)"' ]]; then
+  IDENTITY=$match[1]
+fi
+if [[ -z "$IDENTITY" ]]; then
+  IDENTITY="-"
+  echo "No signing certificate found, so Otto is signed ad hoc: turn its permissions on again after each install."
+fi
+APP=build/Otto.app
+
+swift build -c release
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
+cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp .build/release/OttoApp "$APP/Contents/MacOS/Otto"
+cp .build/release/otto "$APP/Contents/Helpers/otto"
+
+# The icon. Resources/Otto.icon is an Icon Composer document; actool turns it into the layered macOS icon
+# (Assets.car) and a flat Otto.icns. Info.plist already names both, so actool's partial plist isn't needed.
+# actool comes with Xcode, not with the command line tools alone; without it Otto gets the plain app icon.
+if xcrun --find actool >/dev/null 2>&1; then
+  xcrun actool Resources/Otto.icon --compile "$APP/Contents/Resources" --app-icon Otto \
+    --platform macosx --target-device mac --minimum-deployment-target 27.3 \
+    --output-partial-info-plist build/icon-partial.plist >/dev/null
+else
+  echo "actool isn't installed (it comes with Xcode), so Otto gets the plain app icon."
+fi
+
+codesign --force --options runtime --timestamp=none --identifier com.brandonperko.otto.cli \
+  --sign "$IDENTITY" "$APP/Contents/Helpers/otto"
+codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$APP"
+codesign --verify --strict "$APP"
+
+# Quit the running copy (only Otto itself), replace it, link the command and start it again.
+pkill -x Otto && sleep 0.5 || true
+rm -rf /Applications/Otto.app
+cp -R "$APP" /Applications/Otto.app
+# The otto command goes in Homebrew's command folder when there is one, since that is already on the terminal's path.
+if [[ -d /opt/homebrew/bin && -w /opt/homebrew/bin ]]; then
+  ln -sf /Applications/Otto.app/Contents/Helpers/otto /opt/homebrew/bin/otto
+  echo "Installed /Applications/Otto.app and linked /opt/homebrew/bin/otto."
+else
+  echo "Installed /Applications/Otto.app. For the otto command, link it into a folder on your terminal's path:"
+  echo "  ln -s /Applications/Otto.app/Contents/Helpers/otto <folder>/otto"
+fi
+open -g /Applications/Otto.app
