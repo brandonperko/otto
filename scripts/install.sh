@@ -27,6 +27,9 @@ swift build -c release
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# A new build number on every install. macOS saves app icons under the app's version, so with the same number a
+# changed icon keeps showing the old picture in the Dock and the Apps view. The version people see (1.0) stays.
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion 1.$(date +%y%m%d.%H%M%S)" "$APP/Contents/Info.plist"
 cp .build/release/OttoApp "$APP/Contents/MacOS/Otto"
 cp .build/release/otto "$APP/Contents/Helpers/otto"
 
@@ -55,6 +58,9 @@ codesign --verify --strict "$APP"
 pkill -x Otto && sleep 0.5 || true
 rm -rf /Applications/Otto.app
 cp -R "$APP" /Applications/Otto.app
+# The copy in build/ has done its job. Left there, Spotlight finds it and the Apps view shows a second Otto.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/$APP" >/dev/null 2>&1 || true
+rm -rf "$APP"
 # The otto command goes in Homebrew's command folder when there is one, since that is already on the terminal's path.
 if [[ -d /opt/homebrew/bin && -w /opt/homebrew/bin ]]; then
   ln -sf /Applications/Otto.app/Contents/Helpers/otto /opt/homebrew/bin/otto
